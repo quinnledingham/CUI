@@ -537,7 +537,10 @@ typedef struct cui__popup_build {
     bool menu;
     int item_index;
     int id_depth;   /* the ID stack depth around the popup, where its name became its id */
+    cui_id scroll;
 } cui__popup_build;
+/* a plain menu's items in a scroll area, not held to the popup height cap (cui_overlay.c) */
+bool cui__menu_scroll_begin(cui_ctx *ui, bool shown);
 typedef struct cui__modal_build { cui_id id; bool disabled_pushed; } cui__modal_build;
 typedef struct cui__vlist_build { int count; float row_h; int first; } cui__vlist_build;
 
