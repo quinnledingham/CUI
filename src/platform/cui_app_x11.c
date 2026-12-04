@@ -76,7 +76,9 @@ typedef struct {
     Cursor cursors[CUI_CURSOR_COUNT];
     cui_cursor current_cursor;
     int width, height;     /* pixels */
-    float scale;
+    float scale;           /* pixels per UI point: dpi * ui_scale */
+    float dpi;             /* pixels per point of the display: window sizes use it, so they do not follow ui_scale */
+    float ui_scale;        /* cui_app_set_ui_scale */
     GC gc;
     XImage *image;
     /* GLX */
@@ -235,8 +237,8 @@ static void cui__x11_size_hints(cui_app *app, bool freed) {
         hints->x = x->normal_x;
         hints->y = x->normal_y;
     }
-    hints->min_width = (int)(app->desc.min_width * x->scale);
-    hints->min_height = (int)(app->desc.min_height * x->scale);
+    hints->min_width = (int)(app->desc.min_width * x->dpi);
+    hints->min_height = (int)(app->desc.min_height * x->dpi);
     if (app->desc.fixed_size && !freed) {
         hints->flags |= PMaxSize;
         hints->min_width = hints->max_width = x->normal_w;
@@ -257,7 +259,8 @@ bool cui__plat_init(cui_app *app) {
     if (!x->dpy) { free(x); app->plat = NULL; return false; }
     if (!cui__wake_pipe_open(x->wake)) { XCloseDisplay(x->dpy); free(x); app->plat = NULL; return false; }
     x->screen = DefaultScreen(x->dpy);
-    x->scale = cui__x11_dpi_scale(x->dpy);
+    x->ui_scale = 1;
+    x->dpi = x->scale = cui__x11_dpi_scale(x->dpy);
     Window root = RootWindow(x->dpy, x->screen);
     x->visual = DefaultVisual(x->dpy, x->screen);
     x->depth = DefaultDepth(x->dpy, x->screen);
@@ -294,8 +297,8 @@ bool cui__plat_init(cui_app *app) {
     swa.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask |
                      PointerMotionMask | EnterWindowMask | LeaveWindowMask | StructureNotifyMask | FocusChangeMask;
     x->event_mask = swa.event_mask;
-    x->width = (int)(app->desc.width * x->scale);
-    x->height = (int)(app->desc.height * x->scale);
+    x->width = (int)(app->desc.width * x->dpi);
+    x->height = (int)(app->desc.height * x->dpi);
     x->normal_w = x->width;
     x->normal_h = x->height;
     const cui_window_placement *pl = app->desc.placement;
@@ -529,6 +532,14 @@ bool cui__plat_present_part(cui_app *app, const void *bgra, int w, int h, int st
     return true;
 }
 
+void cui_app_set_ui_scale(cui_app *app, float ui_scale) {
+    cui__x11 *x = app ? cui__x(app) : NULL;
+    if (!x || ui_scale <= 0 || ui_scale == x->ui_scale) return;
+    x->ui_scale = ui_scale;
+    x->scale = x->dpi * ui_scale;   /* the next frame lays out and rasterizes at it */
+    cui_request_redraw(app->ui);
+}
+
 void cui__plat_metrics(cui_app *app, float *w, float *h, float *scale, int *fb_w, int *fb_h) {
     cui__x11 *x = cui__x(app);
     *scale = x->scale;
@@ -547,7 +558,7 @@ void cui__plat_set_title(cui_app *app, const char *title) {
 
 void cui__plat_set_size(cui_app *app, int w, int h) {
     cui__x11 *x = cui__x(app);
-    XResizeWindow(x->dpy, x->win, (unsigned)(w * x->scale), (unsigned)(h * x->scale));
+    XResizeWindow(x->dpy, x->win, (unsigned)(w * x->dpi), (unsigned)(h * x->dpi));
     XFlush(x->dpy);
 }
 
@@ -1102,8 +1113,8 @@ void cui__plat_placement(cui_app *app, cui_window_placement *out) {
     cui__x11_read_state(x, &maximized, &minimized, &fullscreen);
     out->x = x->normal_x;
     out->y = x->normal_y;
-    out->width = (int)((float)x->normal_w / x->scale + 0.5f);
-    out->height = (int)((float)x->normal_h / x->scale + 0.5f);
+    out->width = (int)((float)x->normal_w / x->dpi + 0.5f);
+    out->height = (int)((float)x->normal_h / x->dpi + 0.5f);
     out->has_position = x->normal_pos_known;
     out->state = maximized || (fullscreen && x->was_maximized) ? CUI_WINDOW_MAXIMIZED : CUI_WINDOW_NORMAL;
 }
