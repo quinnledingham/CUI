@@ -42,7 +42,9 @@ typedef struct {
     HDC hdc;
     HGLRC glrc;
     int width, height;     /* client pixels */
-    float scale;
+    float scale;           /* pixels per UI point: dpi * ui_scale */
+    float dpi;             /* pixels per point of the monitor: window sizes use it, so they do not follow ui_scale */
+    float ui_scale;        /* cui_app_set_ui_scale */
     bool tracking;
     WCHAR high_surrogate;
     RECT ime_caret;        /* the focused text field's caret in client pixels, where the IME opens */
@@ -443,7 +445,7 @@ static LRESULT CALLBACK cui__win32_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
     case WM_ERASEBKGND:
         return 1;
     case WM_DPICHANGED: {
-        if (w) w->scale = (float)HIWORD(wp) / 96.0f;
+        if (w) { w->dpi = (float)HIWORD(wp) / 96.0f; w->scale = w->dpi * w->ui_scale; }
         RECT *r = (RECT *)lp;
         SetWindowPos(hwnd, NULL, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
         cui_request_redraw(ui);
@@ -452,13 +454,13 @@ static LRESULT CALLBACK cui__win32_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
     case WM_GETMINMAXINFO: {
         MINMAXINFO *mm = (MINMAXINFO *)lp;
         if (app->title_bar) {   /* the frame without the system's caption */
-            float tsc = w && w->scale > 0 ? w->scale : cui__win32_window_scale(hwnd);
+            float tsc = w && w->dpi > 0 ? w->dpi : cui__win32_window_scale(hwnd);
             RECT f = cui__win32_frame(app, hwnd);
             mm->ptMinTrackSize.x = (LONG)(app->desc.min_width * tsc) + (f.right - f.left);
             mm->ptMinTrackSize.y = (LONG)(app->desc.min_height * tsc) + (f.bottom - f.top);
             return 0;
         }
-        float sc = w ? w->scale : cui__win32_window_scale(hwnd);
+        float sc = w ? w->dpi : cui__win32_window_scale(hwnd);
         RECT r = { 0, 0, (LONG)(app->desc.min_width * sc), (LONG)(app->desc.min_height * sc) };
         AdjustWindowRectEx(&r, (DWORD)GetWindowLongW(hwnd, GWL_STYLE), FALSE, 0);
         mm->ptMinTrackSize.x = r.right - r.left;
@@ -601,7 +603,7 @@ bool cui__plat_init(cui_app *app) {
     WCHAR title[256];
     MultiByteToWideChar(CP_UTF8, 0, app->title, -1, title, 256);
     app->plat = w;
-    if (app->title_bar) w->scale = scale;   /* the first WM_NCCALCSIZE comes inside CreateWindowExW */
+    if (app->title_bar) w->dpi = w->scale = scale;   /* the first WM_NCCALCSIZE comes inside CreateWindowExW */
     const cui_window_placement *pl = app->desc.placement;
     int left = CW_USEDEFAULT, top = CW_USEDEFAULT;
     if (pl && pl->has_position) {
@@ -614,24 +616,25 @@ bool cui__plat_init(cui_app *app) {
                               NULL, NULL, inst, app);
     if (!w->hwnd) { free(w); app->plat = NULL; return false; }
     DragAcceptFiles(w->hwnd, TRUE);   /* files dropped from Explorer arrive as WM_DROPFILES */
-    w->scale = cui__win32_window_scale(w->hwnd);
+    w->ui_scale = 1;
+    w->dpi = w->scale = cui__win32_window_scale(w->hwnd);
     RECT cr, outer;
     if (app->title_bar) {
         /* the frame without the caption was estimated from system metrics: measure the content
          * the window got and correct the outer size by the difference */
         if (GetClientRect(w->hwnd, &cr) && GetWindowRect(w->hwnd, &outer)) {
-            int dx = (int)(app->desc.width * w->scale) - cr.right;
-            int dy = (int)(app->desc.height * w->scale) - cr.bottom;
+            int dx = (int)(app->desc.width * w->dpi) - cr.right;
+            int dy = (int)(app->desc.height * w->dpi) - cr.bottom;
             if (dx || dy)
                 SetWindowPos(w->hwnd, NULL, 0, 0, outer.right - outer.left + dx, outer.bottom - outer.top + dy,
                              SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         }
-    } else if (w->scale != scale) {
+    } else if (w->dpi != scale) {
         /* the frame at the DPI of the monitor the window opened on, which a saved place can make
          * another than the primary one */
         RECT fr = cui__win32_frame(app, w->hwnd);
-        int fw = (int)(app->desc.width * w->scale) + (fr.right - fr.left);
-        int fh = (int)(app->desc.height * w->scale) + (fr.bottom - fr.top);
+        int fw = (int)(app->desc.width * w->dpi) + (fr.right - fr.left);
+        int fh = (int)(app->desc.height * w->dpi) + (fr.bottom - fr.top);
         SetWindowPos(w->hwnd, NULL, 0, 0, fw, fh, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
     /* the frame was measured at the primary monitor's DPI: place the content exactly */
@@ -749,6 +752,15 @@ void cui__plat_metrics(cui_app *app, float *wpt, float *hpt, float *scale, int *
     *hpt = (float)w->height / w->scale;
 }
 
+void cui_app_set_ui_scale(cui_app *app, float ui_scale) {
+    cui__win32 *w = app ? cui__w(app) : NULL;
+    if (!w || ui_scale <= 0 || ui_scale == w->ui_scale) return;
+    w->ui_scale = ui_scale;
+    w->scale = w->dpi * ui_scale;   /* the next frame lays out and rasterizes at it */
+    w->ime_caret_set = false;
+    cui_request_redraw(app->ui);
+}
+
 void cui__plat_set_title(cui_app *app, const char *title) {
     WCHAR buf[512];
     MultiByteToWideChar(CP_UTF8, 0, title, -1, buf, 512);
@@ -759,11 +771,11 @@ void cui__plat_set_size(cui_app *app, int width, int height) {
     cui__win32 *w = cui__w(app);
     if (app->title_bar) {   /* the frame without the system's caption */
         RECT f = cui__win32_frame(app, w->hwnd);
-        int fw = (int)(width * w->scale) + (f.right - f.left), fh = (int)(height * w->scale) + (f.bottom - f.top);
+        int fw = (int)(width * w->dpi) + (f.right - f.left), fh = (int)(height * w->dpi) + (f.bottom - f.top);
         SetWindowPos(w->hwnd, NULL, 0, 0, fw, fh, SWP_NOMOVE | SWP_NOZORDER);
         return;
     }
-    RECT r = { 0, 0, (LONG)(width * w->scale), (LONG)(height * w->scale) };
+    RECT r = { 0, 0, (LONG)(width * w->dpi), (LONG)(height * w->dpi) };
     AdjustWindowRectEx(&r, (DWORD)GetWindowLongW(w->hwnd, GWL_STYLE), FALSE, 0);
     SetWindowPos(w->hwnd, NULL, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
 }
@@ -897,8 +909,8 @@ void cui__plat_placement(cui_app *app, cui_window_placement *out) {
     POINT o = cui__win32_workspace_offset(&r);
     out->x = r.left + o.x - f.left;
     out->y = r.top + o.y - f.top;
-    out->width = (int)((float)(r.right - r.left - (f.right - f.left)) / w->scale + 0.5f);
-    out->height = (int)((float)(r.bottom - r.top - (f.bottom - f.top)) / w->scale + 0.5f);
+    out->width = (int)((float)(r.right - r.left - (f.right - f.left)) / w->dpi + 0.5f);
+    out->height = (int)((float)(r.bottom - r.top - (f.bottom - f.top)) / w->dpi + 0.5f);
     out->has_position = true;
     bool maximized = IsZoomed(w->hwnd) || (IsIconic(w->hwnd) && (wp.flags & WPF_RESTORETOMAXIMIZED));
     out->state = maximized ? CUI_WINDOW_MAXIMIZED : CUI_WINDOW_NORMAL;

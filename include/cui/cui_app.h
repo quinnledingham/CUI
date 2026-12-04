@@ -104,6 +104,10 @@ CUI_API void cui_app_destroy(cui_app *app);
 CUI_API bool cui_app_frame(cui_app *app);
 CUI_API cui_ctx *cui_app_ui(cui_app *app);
 
+/* Win32 and X11: a user zoom of the whole interface on top of the monitor's DPI scale (1 = none). The window
+ * keeps its size, so it holds fewer UI points. Takes effect on the next frame. */
+CUI_API void cui_app_set_ui_scale(cui_app *app, float ui_scale);
+
 /* Creates the app, calls frame() until the window closes, destroys it. */
 CUI_API int cui_app_run(const cui_app_desc *desc, void (*frame)(cui_ctx *ui, void *user), void *user);
 
