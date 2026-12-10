@@ -53,6 +53,11 @@
 
 static inline float cui__clampf(float x, float lo, float hi) { return x < lo ? lo : (x > hi ? hi : x); }
 static inline float cui__lerp(float a, float b, float t) { return a + (b - a) * t; }
+static inline float cui__scrub_value(float start, float dx, float step, float drag_scale) {
+    /* A scaled drag counts steps from the value at pointer-down. */
+    if (drag_scale > 0) return start + roundf(dx * drag_scale) * step;
+    return roundf((start + dx * step) / step) * step;
+}
 static inline bool cui__rect_contains(cui_rect r, float x, float y) {
     return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }

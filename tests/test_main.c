@@ -7622,7 +7622,7 @@ static void build_insp(cui_ctx *ui, void *u) {
         if (cui_inspector_begin(ui, "props")) {
             if (cui_inspector_group(ui, "Transform", &a->open)) {
                 a->body = true;
-                if (cui_prop_float(ui, "Intensity", &a->f, .min = 0, .max = 100, .step = 1)) a->changed++;
+                if (cui_prop_float(ui, "Intensity", &a->f, .min = 0, .max = 100, .step = 1, .drag_scale = 0.25f)) a->changed++;
                 a->float_id = cui_last_id(ui);
                 if (cui_prop_vec3(ui, "Position", a->vec)) a->changed++;
                 a->vec_id = cui_last_id(ui);
@@ -7691,7 +7691,11 @@ static void test_tools(void) {
     run(ui, build_insp, &a, 1);
     cui_input_mouse_button(ui, CUI_MOUSE_LEFT, false);
     run(ui, build_insp, &a, 1);
-    CHECK_NEAR(a.f, 71, 0.001);
+    CHECK_NEAR(a.f, 56, 0.001);
+    /* The editor has the same drag sensitivity as the label. */
+    cui_vec2 field = center(fr);
+    drag(ui, build_insp, &a, field.x, field.y, field.x - 20, 5);
+    CHECK_NEAR(a.f, 51, 0.001);
     /* drag the column line to widen the labels */
     float line_x = fr.x - 6;
     cui_input_mouse_move(ui, line_x, fr.y + 4);
@@ -7704,7 +7708,7 @@ static void test_tools(void) {
     run(ui, build_insp, &a, 2);
     cui_rect fr2 = rect_of(ui, a.float_id);
     CHECK(fr2.x > fr.x + 30 && fr2.x < fr.x + 50);
-    CHECK_NEAR(a.f, 71, 0.001);
+    CHECK_NEAR(a.f, 51, 0.001);
     /* Tab walks from the number field into the vector fields; arrows step them */
     click_at(ui, build_insp, &a, fr2.x + fr2.w / 2, fr2.y + fr2.h / 2);
     key(ui, build_insp, &a, CUI_KEY_ESCAPE, 0);
@@ -7717,7 +7721,7 @@ static void test_tools(void) {
     key(ui, build_insp, &a, CUI_KEY_UP, 0);
     CHECK_NEAR(a.vec[0], 0.1, 0.001);
     CHECK_NEAR(a.vec[1], 0.2, 0.001);
-    CHECK_NEAR(a.f, 71, 0.001);
+    CHECK_NEAR(a.f, 51, 0.001);
     CHECK(a.changed == 3);
     /* folding: the body is not built once the group has closed */
     cui_rect hr = { ir.x, ir.y, ir.w, 40 };

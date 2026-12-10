@@ -246,7 +246,7 @@ static void cui__prop_row_end(cui_ctx *ui, const cui_prop_opts *o) {
 }
 
 /* The label of a number row scrubs like the field: drag sideways. */
-static bool cui__prop_label_scrub(cui_ctx *ui, cui_id lid, float *v, float min, float max, float step) {
+static bool cui__prop_label_scrub(cui_ctx *ui, cui_id lid, float *v, float min, float max, float step, float drag_scale) {
     if (cui_is_disabled(ui)) return false;
     cui__prop_drag *dr = cui_state(ui, lid ^ 0xD4A6u, sizeof *dr);
     cui_interact r = cui__interact(ui, lid, CUI_IF_DRAG);
@@ -256,8 +256,8 @@ static bool cui__prop_label_scrub(cui_ctx *ui, cui_id lid, float *v, float min, 
         float dx = ui->mx - dr->press_x;
         if (fabsf(dx) > 3) dr->moved = true;
         if (dr->moved) {
-            float per_px = step / ((ui->mods & CUI_MOD_SHIFT) ? 10.0f : 1.0f);
-            float nv = roundf((dr->start + dx * per_px) / per_px) * per_px;
+            float drag_step = step / ((ui->mods & CUI_MOD_SHIFT) ? 10.0f : 1.0f);
+            float nv = cui__scrub_value(dr->start, dx, drag_step, drag_scale);
             *v = cui__clampf(nv, min, max);
         }
     }
@@ -288,12 +288,13 @@ static int cui__prop_scrub_node(cui_ctx *ui, cui_id sid) {
 }
 
 static bool cui__prop_scrub(cui_ctx *ui, const char *sid_str, float *v, float min, float max, float step, bool bounded,
-                            const char *format, const char *suffix, cui_color tint, bool compact) {
+                            const char *format, const cui_prop_opts *o, cui_color tint, bool compact) {
     cui_scrub_opts so;
     memset(&so, 0, sizeof so);
     so.step = step;
+    so.drag_scale = o->drag_scale;
     so.format = format;
-    so.suffix = suffix;
+    so.suffix = o->suffix;
     so.width = CUI_FILL;
     cui_id sid = cui_make_id(ui, sid_str);
     bool disabled = cui_is_disabled(ui);
@@ -321,8 +322,8 @@ bool cui_prop_float_ex(cui_ctx *ui, const char *label, float *value, const cui_p
     cui__prop_range(o, 0.1f, &min, &max, &step, &bounded);
     float old = *value;
     cui_id lid = cui__prop_row_begin(ui, label, o, true);
-    cui__prop_label_scrub(ui, lid, value, min, max, step);
-    cui__prop_scrub(ui, "##v", value, min, max, step, bounded, cui__prop_format(o, step), o->suffix, CUI_TRANSPARENT, false);
+    cui__prop_label_scrub(ui, lid, value, min, max, step, o->drag_scale);
+    cui__prop_scrub(ui, "##v", value, min, max, step, bounded, cui__prop_format(o, step), o, CUI_TRANSPARENT, false);
     cui__prop_row_end(ui, o);
     return *value != old;
 }
@@ -339,8 +340,8 @@ bool cui_prop_int_ex(cui_ctx *ui, const char *label, int *value, const cui_prop_
     int old = *value;
     float fv = (float)*value;
     cui_id lid = cui__prop_row_begin(ui, label, o, true);
-    cui__prop_label_scrub(ui, lid, &fv, min, max, step);
-    cui__prop_scrub(ui, "##v", &fv, min, max, step, bounded, o->format ? o->format : "%.0f", o->suffix, CUI_TRANSPARENT, false);
+    cui__prop_label_scrub(ui, lid, &fv, min, max, step, o->drag_scale);
+    cui__prop_scrub(ui, "##v", &fv, min, max, step, bounded, o->format ? o->format : "%.0f", o, CUI_TRANSPARENT, false);
     cui__prop_row_end(ui, o);
     if (fv != (float)old) *value = (int)lroundf(cui__clampf(fv, min, max));
     return *value != old;
@@ -421,7 +422,7 @@ bool cui_prop_vec_ex(cui_ctx *ui, const char *label, float *value, int component
     bool changed = false;
     cui__prop_row_begin(ui, label, o, false);
     for (int k = 0; k < components; k++)
-        changed |= cui__prop_scrub(ui, axes[k], &value[k], min, max, step, bounded, fmt, o->suffix, tints[k], true);
+        changed |= cui__prop_scrub(ui, axes[k], &value[k], min, max, step, bounded, fmt, o, tints[k], true);
     cui__prop_row_end(ui, o);
     return changed;
 }
