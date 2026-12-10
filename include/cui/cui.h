@@ -3287,6 +3287,7 @@ typedef struct cui_scrub_opts {
     const char *suffix;        /* e.g. "px" or "%" */
     const char *icon;          /* shown instead of the label */
     cui_size width;
+    float drag_scale;          /* scales drag speed only; default 1 */
 } cui_scrub_opts;
 CUI_API bool cui_scrub_ex(cui_ctx *ui, const char *label, float *value, float min, float max, const cui_scrub_opts *opts);
 
@@ -3800,6 +3801,7 @@ typedef struct cui_prop_opts {
     const char *tooltip;       /* shown on the label */
     bool disabled;
     bool checkbox;             /* bool rows: a checkbox instead of a switch */
+    float drag_scale;          /* number and vector rows: scales drag speed only; default 1 */
 } cui_prop_opts;
 CUI_API bool cui_prop_float_ex(cui_ctx *ui, const char *label, float *value, const cui_prop_opts *opts);
 CUI_API bool cui_prop_int_ex(cui_ctx *ui, const char *label, int *value, const cui_prop_opts *opts);

@@ -181,6 +181,8 @@ Keyboard: Tab focuses the text, and Enter or Space starts the edit. Enter saves 
 
 ### Scrub field
 
+Set `.drag_scale = 0.25f` to make each step take four points of pointer movement. The same option works for numeric inspector rows, including drags on their labels. Arrow keys keep their configured step.
+
 A number you change by dragging sideways on it, as in design and 3D tools.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="images/components/scrub-dark.png"><img src="images/components/scrub.png" alt="Scrub fields"></picture>

@@ -952,9 +952,8 @@ bool cui_scrub_ex(cui_ctx *ui, const char *label, float *value, float min, float
             float dx = ui->mx - st->press_x;
             if (fabsf(dx) > 3) st->moved = true;
             if (st->moved) {
-                float per_px = step / ((ui->mods & CUI_MOD_SHIFT) ? 10.0f : 1.0f);
-                float v = st->start + dx * per_px;
-                v = roundf(v / per_px) * per_px;
+                float drag_step = step / ((ui->mods & CUI_MOD_SHIFT) ? 10.0f : 1.0f);
+                float v = cui__scrub_value(st->start, dx, drag_step, o->drag_scale);
                 *value = cui__clampf(v, min, max);
             }
         }
