@@ -296,7 +296,7 @@ bool cui_menu_bar_menu_begin(cui_ctx *ui, const char *label, const cui_menu_bar_
     n->pad[1] = n->pad[3] = 10;
     n->radius = CUI_CORNERS(CUI__R_CONTROL(ui, h));
     /* a trigger that anchors a menu answers with color, not scale */
-    n->bg = open ? CUI_C(ui, ACTIVE) : cui_alpha(CUI_C(ui, HOVER), ts->hover);
+    n->bg = open && r.hovered ? CUI_C(ui, ACTIVE) : cui_alpha(CUI_C(ui, HOVER), ts->hover);
     n->opacity = disabled ? CUI__DISABLED : 1.0f;
     n->self_align = CUI__ALIGN_NOSTRETCH;
     cui__mark_interactive(ui, i, 0);

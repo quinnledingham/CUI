@@ -1215,6 +1215,14 @@ void cui_begin_frame(cui_ctx *ui, float dt) {
 void cui_end_frame(cui_ctx *ui) {
     if (!ui->in_frame) return;
     cui__widgets_end_frame(ui);
+    /* A tab switch can stop submitting a context menu before it sees the click. */
+    for (int i = 0; i < ui->popup_count; i++) {
+        cui_popup *p = &ui->popups[i];
+        if (p->at_mouse && p->last_frame != ui->frame) {
+            p->open = false;
+            p->s.x = p->s.v = 0;
+        }
+    }
     while (ui->parent_depth > 0) cui__close(ui);
 
     cui__layout(ui);

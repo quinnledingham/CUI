@@ -155,6 +155,10 @@ bool cui__popup_begin(cui_ctx *ui, cui_id id, cui_id anchor, int placement, floa
         cui__menu_nav *nav = cui_state(ui, id ^ 0x4E4156u, sizeof *nav);
         nav->prev_item_count = nav->item_count;
         nav->item_count = 0;
+        if (p->opened_frame != ui->frame && (ui->mx != ui->pmx || ui->my != ui->pmy)) {
+            nav->keyboard = false;
+            nav->highlight = -1;
+        }
         if (p->open && cui__popup_is_topmost(ui, p) && nav->prev_item_count > 0) {
             if (cui_key_pressed(ui, CUI_KEY_DOWN)) { nav->highlight = (nav->highlight + 1) % nav->prev_item_count; nav->keyboard = true; }
             if (cui_key_pressed(ui, CUI_KEY_UP)) { nav->highlight = nav->highlight <= 0 ? nav->prev_item_count - 1 : nav->highlight - 1; nav->keyboard = true; }
@@ -273,8 +277,8 @@ bool cui_menu_item_ex(cui_ctx *ui, const char *label, const cui_menu_item_opts *
     cui_push_disabled(ui, o->disabled);
     cui_interact r = cui__interact(ui, id, 0);
     cui_pop_disabled(ui);
-    if (r.hovered && nav && (ui->mx != ui->pmx || ui->my != ui->pmy || !nav->keyboard)) { nav->highlight = index; nav->keyboard = false; }
-    bool hl = nav && nav->highlight == index && !disabled;
+    bool keyboard_item = nav && nav->keyboard && nav->highlight == index;
+    bool hl = !disabled && (nav && nav->keyboard ? keyboard_item : r.hovered);
     if (hl && nav->keyboard && b && b->scroll) cui__scroll_reveal(ui, b->scroll, id);   /* arrow keys keep the item in view */
     cui__item_state *st = cui_state(ui, id, sizeof *st);
     cui__tween(ui, &st->hover, hl ? 1.0f : 0.0f, CUI__T_HIGHLIGHT);
