@@ -460,7 +460,12 @@ bool cui_app_frame(cui_app *app) {
                 app->pace_frames = 0;
             }
         }
-        if (cui_frame_count(ui) > 0 && ((!app->gl && !app->gpu) || app->desc.no_vsync || app->vsync_off || app->present_fast)) {
+#ifdef __EMSCRIPTEN__
+        bool pace = false;   /* requestAnimationFrame paces; waiting here would spin the page */
+#else
+        bool pace = cui_frame_count(ui) > 0 && ((!app->gl && !app->gpu) || app->desc.no_vsync || app->vsync_off || app->present_fast);
+#endif
+        if (pace) {
             /* one frame per period, counted from when the last one began; events that come
              * in the meantime are taken in but do not start the frame early. The first frame
              * has none before it: last_time is then when the window was created. */
