@@ -6,6 +6,7 @@ What changed in CUI, newest first. Every component mentioned here runs live in t
 
 ### Added
 
+- The SDL2 backend builds with Emscripten (WebGL 2, the canvas's CSS size, no blocking between frames, copying to the system clipboard) and has `cui_app_set_ui_scale`.
 - Scrub fields and numeric inspector rows accept `drag_scale` to tune pointer sensitivity independently of keyboard steps. See [Scrub field](docs/components-more.md#scrub-field).
 - `cui_app_desc.custom_title_bar`: on Windows the system's title bar goes and the app draws its own, while the window keeps its border, shadow, resizing on every edge and its size, place and maximized state. A platform layer of your own takes part through `cui_platform_iface.window_frame` and `.window_button`, and moves the window over what `cui_title_bar_hit_test` calls the caption. `cui_title_bar`, the component that draws the bar, follows in its own change; until then such a window has no caption to drag it by. See [Platform services](docs/integration.md#platform-services) ([#134](https://github.com/yappologistic/CUI/pull/134)).
 

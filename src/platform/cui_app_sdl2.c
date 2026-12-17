@@ -2,6 +2,10 @@
  * on. Select it with -DCUI_PLATFORM=sdl2. */
 #include "cui_platform.h"
 #include <SDL.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <emscripten/html5.h>
+#endif
 
 typedef struct {
     SDL_Window *win;
@@ -14,6 +18,7 @@ typedef struct {
     bool normal_pos_known;
     bool was_maximized;   /* the state before a minimize, which SDL's restore forgets on X11 */
     double hold_place_until;   /* after a restore from minimized: keep the window at its normal place */
+    float ui_scale;        /* cui_app_set_ui_scale */
 } cui__sdl;
 
 static cui__sdl *cui__s(cui_app *app) { return app->plat; }
@@ -28,7 +33,14 @@ static void cui__sdl_set_cursor(void *user, cui_cursor c) {
     s->cursor = c;
     if (s->cursors[c]) SDL_SetCursor(s->cursors[c]);
 }
-static void cui__sdl_set_clip(void *user, const char *utf8) { (void)user; SDL_SetClipboardText(utf8); }
+static void cui__sdl_set_clip(void *user, const char *utf8) {
+    (void)user;
+    SDL_SetClipboardText(utf8);
+#ifdef __EMSCRIPTEN__
+    /* SDL's clipboard is private to the page: hand the copy to the system's too (secure contexts only) */
+    EM_ASM({ if (navigator.clipboard) navigator.clipboard.writeText(UTF8ToString($0)).catch(() => {}); }, utf8);
+#endif
+}
 static const char *cui__sdl_get_clip(void *user) {
     cui_app *app = user;
     char *t = SDL_GetClipboardText();
@@ -118,15 +130,22 @@ bool cui__plat_init(cui_app *app) {
     cui__sdl *s = calloc(1, sizeof *s);
     if (!s) return false;
     app->plat = s;
+    s->ui_scale = 1;
     Uint32 flags = SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_HIDDEN;
     if (!app->desc.fixed_size) flags |= SDL_WINDOW_RESIZABLE;
     const char *env = getenv("CUI_RENDERER");
     if (app->desc.renderer != CUI_RENDERER_SOFTWARE && !(env && strcmp(env, "software") == 0)) {
         flags |= SDL_WINDOW_OPENGL;
+#ifdef __EMSCRIPTEN__
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);   /* WebGL 2 */
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#else
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+#endif
         SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     }
     const cui_window_placement *pl = app->desc.placement;
@@ -199,7 +218,11 @@ bool cui__plat_gl_create(cui_app *app, bool vsync) {
     s->gl = SDL_GL_CreateContext(s->win);
     if (!s->gl) return false;
     SDL_GL_MakeCurrent(s->win, s->gl);
+#ifdef __EMSCRIPTEN__
+    (void)vsync;   /* requestAnimationFrame is the vsync, and there is no loop to time yet */
+#else
     SDL_GL_SetSwapInterval(vsync ? 1 : 0);
+#endif
     return true;
 }
 
@@ -218,6 +241,13 @@ void cui__plat_present(cui_app *app, const void *bgra, int w, int h, int stride)
     SDL_UpdateWindowSurface(s->win);
 }
 
+void cui_app_set_ui_scale(cui_app *app, float ui_scale) {
+    cui__sdl *s = app ? cui__s(app) : NULL;
+    if (!s || ui_scale <= 0 || ui_scale == s->ui_scale) return;
+    s->ui_scale = ui_scale;
+    cui_request_redraw(app->ui);
+}
+
 void cui__plat_metrics(cui_app *app, float *w, float *h, float *scale, int *fb_w, int *fb_h) {
     cui__sdl *s = cui__s(app);
     int ww, wh, dw, dh;
@@ -233,6 +263,9 @@ void cui__plat_metrics(cui_app *app, float *w, float *h, float *scale, int *fb_w
     *w = (float)ww;
     *h = (float)wh;
     if (!s->gl) { *w = (float)ww / sc; *h = (float)wh / sc; *fb_w = ww; *fb_h = wh; }
+    *scale = sc * s->ui_scale;
+    *w /= s->ui_scale;
+    *h /= s->ui_scale;
 }
 
 void cui__plat_set_title(cui_app *app, const char *title) { SDL_SetWindowTitle(cui__s(app)->win, title); }
@@ -287,10 +320,10 @@ static void cui__sdl_event(cui_app *app, SDL_Event *e) {
         else if (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) cui_input_focus(ui, false);
         cui_request_redraw(ui);
         break;
-    case SDL_MOUSEMOTION: cui_input_mouse_move(ui, (float)e->motion.x, (float)e->motion.y); break;
+    case SDL_MOUSEMOTION: cui_input_mouse_move(ui, (float)e->motion.x / cui__s(app)->ui_scale, (float)e->motion.y / cui__s(app)->ui_scale); break;
     case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: {
         cui_mouse_button b = e->button.button == SDL_BUTTON_LEFT ? CUI_MOUSE_LEFT : e->button.button == SDL_BUTTON_RIGHT ? CUI_MOUSE_RIGHT : CUI_MOUSE_MIDDLE;
-        cui_input_mouse_move(ui, (float)e->button.x, (float)e->button.y);
+        cui_input_mouse_move(ui, (float)e->button.x / cui__s(app)->ui_scale, (float)e->button.y / cui__s(app)->ui_scale);
         cui_input_mouse_button(ui, b, e->type == SDL_MOUSEBUTTONDOWN);
         break;
     }
@@ -313,7 +346,7 @@ static void cui__sdl_event(cui_app *app, SDL_Event *e) {
         int mx = 0, my = 0;
         SDL_GetMouseState(&mx, &my);
         const char *paths[1] = { e->drop.file };
-        if (e->drop.file) cui_input_file_drop(ui, paths, 1, (float)mx, (float)my);
+        if (e->drop.file) cui_input_file_drop(ui, paths, 1, (float)mx / cui__s(app)->ui_scale, (float)my / cui__s(app)->ui_scale);
         SDL_free(e->drop.file);
         break;
     }
@@ -323,6 +356,19 @@ static void cui__sdl_event(cui_app *app, SDL_Event *e) {
 
 void cui__plat_wait(cui_app *app, double timeout) {
     SDL_Event e;
+#ifdef __EMSCRIPTEN__
+    /* the browser calls the frame loop: blocking here would freeze the page */
+    timeout = 0;
+    /* the canvas is laid out by the page: keep SDL's window at the canvas's CSS size */
+    double cw = 0, ch = 0;
+    int ow = 0, oh = 0;
+    emscripten_get_element_css_size("#canvas", &cw, &ch);
+    SDL_GetWindowSize(cui__s(app)->win, &ow, &oh);
+    if (cw >= 1 && ch >= 1 && ((int)cw != ow || (int)ch != oh)) {
+        SDL_SetWindowSize(cui__s(app)->win, (int)cw, (int)ch);
+        cui_request_redraw(app->ui);
+    }
+#endif
     if (timeout != 0) {
         int ms = timeout < 0 ? -1 : (int)(timeout * 1000.0 + 0.5);
         if (ms < 0 ? SDL_WaitEvent(&e) : SDL_WaitEventTimeout(&e, ms)) cui__sdl_event(app, &e);
