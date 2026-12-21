@@ -209,8 +209,8 @@ bool cui_list_item_ex(cui_ctx *ui, const char *title, const cui_list_item_opts *
     int row = cui__node_new(ui, id);
     cui_node *n = &ui->nodes[row];
     n->dir = CUI_ROW; n->align = CUI_ALIGN_CENTER; n->gap = 12;
-    n->pad[0] = n->pad[2] = o->subtitle ? 10 : 8; n->pad[1] = n->pad[3] = 12;
-    n->min_h = o->subtitle ? 52 : 38;
+    n->pad[0] = n->pad[2] = o->compact ? 3 : o->subtitle ? 10 : 8; n->pad[1] = n->pad[3] = 12;
+    n->min_h = o->compact ? 28 : o->subtitle ? 52 : 38;
     n->w = CUI_FILL; n->self_align = CUI_ALIGN_STRETCH;
     n->radius = CUI_CORNERS(CUI__R_ITEM(ui));
     n->bg = o->selected ? CUI_C(ui, ACTIVE) : cui_alpha(CUI_C(ui, HOVER), *hv);

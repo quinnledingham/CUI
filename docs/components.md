@@ -731,7 +731,7 @@ if (cui_tree_begin(ui, "src", &src_open, NULL)) {
 
 Tree keyboard: Right opens, Left closes.
 
-`cui_list_item` returns true on the frame the row is clicked. It keeps no selection: pass `.selected` from your own state. The title is also the identity, so two rows with the same title in one scope need a key (`"Notes##2"`). `avatar` is a person's name and takes the place of `icon`.
+`cui_list_item` returns true on the frame the row is clicked. It keeps no selection: pass `.selected` from your own state. The title is also the identity, so two rows with the same title in one scope need a key (`"Notes##2"`). `avatar` is a person's name and takes the place of `icon`. `.compact` makes the row 28 points tall; in a reorderable list, call `cui_reorder_compact` right after `cui_reorder_begin` to thin its rows too.
 
 `cui_tree_begin` returns true while the node is open, and only then do you add its children and call `cui_tree_end`. A leaf never opens, so it gets no `cui_tree_end`, as `main.c` shows above. The third argument points at your `bool`, which a click on the node flips; pass `NULL` for a leaf. `cui_tree_clicked` is true on the frame the node of the last `cui_tree_begin` was clicked, so ask right after that call. Children are scoped by their parent, so the same name in two folders is fine. For a tree with columns, use the tree table.
 

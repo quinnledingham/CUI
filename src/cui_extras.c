@@ -723,6 +723,7 @@ struct cui_reorder_build {
     float slot_top[CUI__REORDER_MAX], slot_h[CUI__REORDER_MAX];
     bool have_rects;
     bool changed;
+    bool compact;
     int item_node;
     struct cui_reorder_build *prev;
 };
@@ -735,6 +736,7 @@ void cui_reorder_begin(cui_ctx *ui, const char *id_str, int *order, int count) {
     b->order = order;
     b->count = count < CUI__REORDER_MAX ? count : CUI__REORDER_MAX;
     b->st = cui_state(ui, b->id, sizeof(cui__reorder_state));
+    b->compact = false;
     b->prev = ui->building.reorder;
     ui->building.reorder = b;
     cui__reorder_state *st = b->st;
@@ -800,6 +802,13 @@ void cui_reorder_begin(cui_ctx *ui, const char *id_str, int *order, int count) {
     if (st->from >= 0) ui->active = b->id;   /* keep the pointer captured while dragging */
 }
 
+void cui_reorder_compact(cui_ctx *ui) {
+    struct cui_reorder_build *b = ui->building.reorder;
+    if (!b) return;
+    b->compact = true;
+    ui->nodes[cui__current(ui)].gap = 3;
+}
+
 void cui_reorder_item_begin(cui_ctx *ui, int pos) {
     struct cui_reorder_build *b = ui->building.reorder;
     if (!b || pos < 0 || pos >= b->count) {
@@ -831,7 +840,7 @@ void cui_reorder_item_begin(cui_ctx *ui, int pos) {
     int n = cui__node_new(ui, iid);
     cui_node *nd = &ui->nodes[n];
     nd->dir = CUI_ROW; nd->align = CUI_ALIGN_CENTER; nd->gap = 10;
-    nd->pad[0] = nd->pad[2] = 10; nd->pad[1] = 14; nd->pad[3] = 8;
+    nd->pad[0] = nd->pad[2] = b->compact ? 2 : 10; nd->pad[1] = 14; nd->pad[3] = 8;
     nd->radius = CUI_CORNERS(ui->theme.radius_control - 4);
     nd->bg = CUI_C(ui, SURFACE);
     nd->border = 1;

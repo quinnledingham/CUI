@@ -1157,6 +1157,7 @@ typedef struct cui_list_item_opts {
     const char *trailing;      /* muted text at the right edge, e.g. a time or a count */
     bool selected;             /* drawn with the active background */
     const char *avatar;        /* a name: shows that person's avatar (initials) in place of the icon */
+    bool compact;              /* a shorter row: 28 points tall instead of 38 */
 } cui_list_item_opts;
 CUI_API bool cui_list_item_ex(cui_ctx *ui, const char *title, const cui_list_item_opts *opts);
 
@@ -1435,6 +1436,8 @@ CUI_API void cui_timeline_item_ex(cui_ctx *ui, const char *title, const cui_time
  * display order: for (i...) cui_reorder_item(ui, i) { draw item order[i] }.
  * Returns true on the frame the order changes. */
 CUI_API void cui_reorder_begin(cui_ctx *ui, const char *id, int *order, int count);
+/* Thinner rows, closer together. Call right after cui_reorder_begin. */
+CUI_API void cui_reorder_compact(cui_ctx *ui);
 CUI_API bool cui_reorder_end(cui_ctx *ui);
 CUI_API void cui_reorder_item_begin(cui_ctx *ui, int position);
 CUI_API void cui_reorder_item_end(cui_ctx *ui);
